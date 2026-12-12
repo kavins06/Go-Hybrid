@@ -1,0 +1,5 @@
+# Clock resolution control
+
+With the prepared plan, the first full run passed all 4,752 array comparisons, but Go's default timer on this Windows host gave **1,913 zero ready intervals** and 1,565 zero joined intervals. In the smaller direct case without artificial delay, 380 of 396 answers timed at zero. The raw output is `coarse.csv`. The strict positivity check in `summary.py` rejects it. This run cannot resolve the intervals needed for the comparison.
+
+Before another measurement, switch only the elapsed-time source to [QueryPerformanceCounter](https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancecounter) and convert deltas using [QueryPerformanceFrequency](https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancefrequency). Keep all inputs, delays, ordering, CPU accounting, acceptance thresholds and sample counts unchanged. Retain the full second run. The CSV records a batch's process CPU on its first row only. Windows process accounting remains coarse and some individual batches may report zero.
