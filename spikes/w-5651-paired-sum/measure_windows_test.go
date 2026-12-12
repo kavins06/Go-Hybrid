@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // GetProcessTimes returns cumulative kernel and user times in 100 ns units.
@@ -26,6 +27,22 @@ func cpuNS() int64 {
 	}
 	return (ticks(k) + ticks(u)) * 100
 }
+
+var readCycles = kernel.NewProc("QueryProcessCycleTime")
+
+func processCycles() uint64 {
+	h, err := syscall.GetCurrentProcess()
+	if err != nil {
+		panic(err)
+	}
+	var cycles uint64
+	ok, _, err := readCycles.Call(uintptr(h), uintptr(unsafe.Pointer(&cycles)))
+	if ok == 0 {
+		panic(err)
+	}
+	return cycles
+}
+
 func TestMeasure(t *testing.T) {
 	path := os.Getenv("PAIRED_CSV")
 	if path == "" {
@@ -44,7 +61,7 @@ func TestMeasure(t *testing.T) {
 	}
 	defer file.Close()
 	out := bufio.NewWriter(file)
-	fmt.Fprintln(out, "pairs_per_shard,delay_ms,batch,order,strategy,trial,worker,ready_ns,joined_ns,batch_cpu_ns")
+	fmt.Fprintln(out, "pairs_per_shard,delay_ms,batch,order,strategy,trial,worker,ready_ns,joined_ns,batch_cpu_ns,batch_cycles")
 	orders := [6][3]method{
 		{direct, coded, doubled}, {doubled, coded, direct},
 		{coded, doubled, direct}, {direct, doubled, coded},
@@ -64,6 +81,7 @@ func TestMeasure(t *testing.T) {
 			for batch := range 12 {
 				for order, m := range orders[batch%len(orders)] {
 					var samples [33]timing
+					before := processCycles()
 					start := cpuNS()
 					for i := range samples {
 						sum, tm := trial(&c, m, d, i%3, pause)
@@ -73,10 +91,13 @@ func TestMeasure(t *testing.T) {
 						samples[i] = tm
 					}
 					cpu := cpuNS() - start
+					cycles := processCycles() - before
 					for i, v := range samples {
 						fmt.Fprintf(out, "%d,%d,%d,%d,%s,%d,%d,%d,%d,", size, pause.Milliseconds(), batch, order, names[m], i, i%3, v.ready, v.joined)
 						if i == 0 {
-							fmt.Fprint(out, cpu)
+							fmt.Fprintf(out, "%d,%d", cpu, cycles)
+						} else {
+							fmt.Fprint(out, ",")
 						}
 						fmt.Fprintln(out)
 					}
