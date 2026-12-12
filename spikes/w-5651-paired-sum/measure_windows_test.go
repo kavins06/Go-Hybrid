@@ -32,6 +32,7 @@ func TestMeasure(t *testing.T) {
 		t.Skip("set PAIRED_CSV to a new file for an uninstrumented benchmark")
 	}
 	old := runtime.GOMAXPROCS(3)
+	t.Logf("QPC frequency %d Hz", frequency)
 	defer runtime.GOMAXPROCS(old)
 	c := proposed()
 	if !c.valid() {

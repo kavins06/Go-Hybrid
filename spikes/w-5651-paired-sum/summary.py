@@ -18,6 +18,7 @@ assert set(groups) == {(s, d, m) for s in sizes for d in [0, 6] for m in methods
 print("| Pairs per shard | Delay (ms) | Method | Ready median | Ready p95 | Joined median | Mean CPU |")
 print("|---:|---:|---|---:|---:|---:|---:|")
 metrics = {}
+zero_batches = 0
 for size in sizes:
     for delay in [0, 6]:
         orders = defaultdict(list)
@@ -34,15 +35,22 @@ for size in sizes:
             ready = sorted(int(r["ready_ns"]) for r in rows)
             joined = statistics.median(int(r["joined_ns"]) for r in rows)
             cpu = sum(int(r["batch_cpu_ns"] or 0) for r in rows) / len(rows)
+            zero_batches += sum(r["batch_cpu_ns"] == "0" for r in rows)
             median = statistics.median(ready)
             p95 = ready[math.ceil(.95 * len(ready)) - 1]
-            metrics[size, delay, method] = median, cpu
-            report = " | ".join(f"{n/1e6:.3f}" for n in (median, p95, joined, cpu))
+            cycles = sum(int(r.get("batch_cycles") or 0) for r in rows) / len(rows)
+            metrics[size, delay, method] = median, cpu, cycles
+            report = " | ".join(f"{n/1e6:.3f}" for n in (median, p95, joined))
+            report += f" | {cpu/1e6:.3f}" if cpu else " | unresolved"
             print(f"| {size:,} | {delay} | {method} | {report} |")
         assert all(sorted(o) == [0, 1, 2] for o in orders.values())
         assert len({tuple(o) for o in orders.values()}) == 6
-normal, ref_cpu = metrics[sizes[-1], 6, "direct"]
-coded, coded_cpu = metrics[sizes[-1], 6, "coded"]
-print(f"\nLarge delayed cell: {100 * (1 - coded/normal):.1f}% lower median ready time, "
-      f"{coded_cpu/ref_cpu:.2f}x CPU. Thresholds met: "
-      f"{coded <= 0.75 * normal and coded_cpu <= 2.5 * ref_cpu}.")
+normal, ref_cpu, ref_cycles = metrics[sizes[-1], 6, "direct"]
+coded, coded_cpu, coded_cycles = metrics[sizes[-1], 6, "coded"]
+print(f"\nLarge delayed cell has {100 * (1 - coded/normal):.1f}% lower median ready time.")
+if ref_cpu:
+    print(f"Observed time ratio {coded_cpu/ref_cpu:.2f}x based on process counters.")
+if zero_batches:
+    print(f"{zero_batches} batches have zero CPU deltas. CPU threshold remains unverified.")
+if ref_cycles and coded_cycles:
+    print(f"Supplementary process cycle ratio {coded_cycles/ref_cycles:.2f}x.")

@@ -69,7 +69,7 @@ func send(wg *sync.WaitGroup, c *code, id int, left, right []pair, sleep time.Du
 // Only the two assigned slices are passed to each redundant worker.
 // The collector decides without consulting the original data.
 func trial(c *code, mode method, d data, late int, delay time.Duration) (pair, timing) {
-	start := time.Now()
+	start := stamp()
 	var small chan reply
 	var large chan two
 	if mode == doubled {
@@ -118,7 +118,7 @@ func trial(c *code, mode method, d data, late int, delay time.Duration) (pair, t
 			panic("missing shard")
 		}
 	}
-	ready := time.Since(start)
+	ready := elapsed(start)
 	if mode == coded {
 		<-small
 	}
@@ -126,5 +126,5 @@ func trial(c *code, mode method, d data, late int, delay time.Duration) (pair, t
 		<-large
 	}
 	wg.Wait()
-	return got, timing{ready, time.Since(start)}
+	return got, timing{ready, elapsed(start)}
 }
